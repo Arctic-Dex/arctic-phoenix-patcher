@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arctic Phoenix Patcher</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            /* Vencord.dev dark theme palette — Gruvbox Material Dark */
+            --bg-dim: #141617;
+            --bg0: #1d2021;
+            --bg1: #282828;
+            --bg2: #3a3a3a;
+            --accent: #5865f2;
+            --accent-hover: #4752c4;
+            --text: #ebdbb2;
+            --text-dim: #a89984;
+            --text-muted: #7c6f64;
+            --success: #689d6a;
+            --danger: #fb4934;
+            --warning: #fabd2f;
+            --border: #3c3836;
+            --radius: 8px;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg-dim);
+            color: var(--text);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* Prevent scrollbars */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dim); }
+        ::-webkit-scrollbar-thumb { background: var(--bg2); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+        .app-container {
+            background: var(--bg0);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Titlebar */
+        .titlebar {
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 12px;
+            background: var(--bg-dim);
+            border-bottom: 1px solid var(--border);
+            -webkit-app-region: drag;
+            flex-shrink: 0;
+        }
+
+        .titlebar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .logo {
+            width: 20px;
+            height: 20px;
+            background: var(--accent);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 11px;
+        }
+
+        .app-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: -0.02em;
+        }
+
+        .titlebar-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .win-btn {
+            width: 28px;
+            height: 22px;
+            border-radius: 4px;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            color: var(--text-dim);
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s, color 0.15s;
+            -webkit-app-region: no-drag;
+        }
+
+        .win-btn:hover {
+            background: var(--bg1);
+            color: var(--text);
+        }
+
+        .win-btn.close:hover {
+            background: rgba(251, 73, 52, 0.2);
+            color: var(--danger);
+        }
+
+        /* Content */
+        .content {
+            flex: 1;
+            padding: 32px;
+            overflow-y: auto;
+        }
+
+        /* Sections */
+        .section {
+            margin-bottom: 24px;
+        }
+
+        .section:last-child {
+            margin-bottom: 0;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 16px;
+            letter-spacing: -0.01em;
+        }
+
+        /* Status cards */
+        .card {
+            background: var(--bg1);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+
+        .card-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+        }
+
+        .badge.success { background: rgba(104, 157, 106, 0.15); color: var(--success); border: 1px solid rgba(104, 157, 106, 0.3); }
+        .badge.danger { background: rgba(251, 73, 52, 0.15); color: var(--danger); border: 1px solid rgba(251, 73, 52, 0.3); }
+        .badge.warning { background: rgba(250, 189, 47, 0.15); color: var(--warning); border: 1px solid rgba(250, 189, 47, 0.3); }
+
+        .card-body {
+            color: var(--text-dim);
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        /* Phoenix path selector */
+        .path-selector {
+            margin-bottom: 20px;
+        }
+
+        .path-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .path-input {
+            flex: 1;
+            background: var(--bg-dim);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            color: var(--text);
+            padding: 10px 14px;
+            font-size: 13px;
+            outline: none;
+            transition: border 0.15s, box-shadow 0.15s;
+        }
+
+        .path-input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(88, 101, 242, 0.1);
+        }
+
+        .btn-secondary {
+            background: var(--bg2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            color: var(--text);
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            outline: none;
+            transition: background 0.15s, border-color 0.15s;
+            min-width: 100px;
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg1);
+            border-color: var(--accent);
+        }
+
+        /* Primary button */
+        .btn-primary {
+            width: 100%;
+            background: var(--accent);
+            border: none;
+            border-radius: var(--radius);
+            color: white;
+            padding: 12px 20px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            outline: none;
+            transition: background 0.15s, transform 0.1s;
+            letter-spacing: -0.01em;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+        }
+
+        .btn-primary:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        .btn-primary:disabled {
+            background: var(--bg2);
+            color: var(--text-muted);
+            cursor: not-allowed;
+        }
+
+        /* Buttons row */
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .btn-row .btn-primary, .btn-row .btn-secondary {
+            flex: 1;
+        }
+
+        /* Progress bar */
+        .progress-container {
+            width: 100%;
+            height: 6px;
+            background: var(--bg-dim);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 8px;
+            display: none;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: var(--accent);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* Log area */
+        .log-area {
+            background: var(--bg-dim);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 12px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 11px;
+            color: var(--text-dim);
+            max-height: 120px;
+            overflow-y: auto;
+        }
+
+        .log-entry {
+            margin-bottom: 6px;
+        }
+
+        .log-entry:last-child {
+            margin-bottom: 0;
+        }
+
+        .log-time {
+            color: var(--text-muted);
+            margin-right: 8px;
+        }
+
+        /* Footer */
+        .footer {
+            height: 44px;
+            padding: 0 24px;
+            background: var(--bg-dim);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .footer-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+
+        .footer-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 12px;
+            color: var(--text-dim);
+        }
+
+        .version {
+            font-family: monospace;
+        }
+
+        /* Tooltip */
+        .tooltip {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+            display: block;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.3s ease forwards;
+        }
+
+        /* Debug log toggle */
+        .log-area.hidden {
+            display: none;
+        }
+
+        /* Loading spinner */
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--bg2);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: inline-block;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="titlebar">
+            <div class="titlebar-left">
+                <div class="logo">A</div>
+                <div class="app-title">Arctic Phoenix Patcher</div>
+            </div>
+            <div class="titlebar-actions">
+                <button class="win-btn" id="minimize-btn" title="Minimize">─</button>
+                <button class="win-btn close" id="close-btn" title="Close">×</button>
+            </div>
+        </div>
+
+        <div class="content">
+            <!-- Status Section -->
+            <div class="section">
+                <div class="section-title">Phoenix Status</div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Discord Phoenix</div>
+                        <span class="badge danger" id="phoenix-badge">Not Found</span>
+                    </div>
+                    <div class="card-body" id="phoenix-info">
+                        Detecting Discord Phoenix installation...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Phoenix Path Section -->
+            <div class="section">
+                <div class="section-title">Phoenix Path</div>
+                <div class="path-selector">
+                    <input type="text" class="path-input" id="phoenix-path" placeholder="C:\Users\You\AppData\Local\Discord\phoenix">
+                    <button class="btn-secondary" id="browse-btn">Browse</button>
+                    <button class="btn-secondary" id="clear-btn" title="Clear path">×</button>
+                </div>
+                <span class="tooltip" id="path-tooltip"></span>
+            </div>
+
+            <!-- Plugin Status Section -->
+            <div class="section">
+                <div class="section-title">Plugin Status</div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Arctic Patcher</div>
+                        <span class="badge danger" id="plugin-badge">Not Patched</span>
+                    </div>
+                    <div class="card-body" id="plugin-info">
+                        Click "Patch" to install plugins into Discord Phoenix.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Action Section -->
+            <div class="section">
+                <div class="btn-row">
+                    <button class="btn-primary" id="install-btn" disabled>
+                        Patch
+                    </button>
+                    <button class="btn-secondary" id="uninstall-btn" disabled>
+                        Uninstall
+                    </button>
+                    <button class="btn-secondary" id="repair-btn" disabled>
+                        Repair
+                    </button>
+                </div>
+                <div class="btn-row" style="margin-top: 8px;">
+                    <button class="btn-primary" id="launch-btn" disabled>
+                        Launch Phoenix
+                    </button>
+                </div>
+                <div class="progress-container" id="progress-container" style="display:none;">
+                    <div class="progress-bar" id="progress-bar"></div>
+                </div>
+                <div class="log-area hidden" id="log-area"></div>
+                <div class="log-toolbar hidden" id="log-toolbar" style="margin-top: 8px; display: flex; gap: 8px; justify-content: flex-end;">
+                    <button class="btn-secondary" id="copy-logs-btn" style="font-size: 11px; padding: 4px 12px;">Copy Logs</button>
+                    <button class="btn-secondary" id="clear-logs-btn" style="font-size: 11px; padding: 4px 12px;">Clear Logs</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="footer-left">
+                <span class="version">v1.0.0</span>
+            </div>
+            <div class="footer-right">
+                <span>Arctic Phoenix Patcher</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===== DEBUG LOG - IMMEDIATE =====
+        const debugLog = [];
+        function dlog(msg) {
+            const entry = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            debugLog.push(entry);
+            console.log(entry);
+            const el = document.getElementById('log-area');
+            if (el && !el.classList.contains('hidden')) {
+                const div = document.createElement('div');
+                div.style.color = 'var(--text-dim)';
+                div.textContent = entry;
+                el.appendChild(div);
+                el.scrollTop = el.scrollHeight;
+            }
+        }
+
+        dlog('=== SCRIPT START ===');
+
+        // Tauri 2.x injects tauri.js automatically via custom protocol
+        // withGlobalTauri: true in tauri.conf.json makes window.__TAURI__ available
+
+        // Wait for Tauri API to be available
+        let tauriApi = null;
+        let tauriReady = false;
+
+        // Poll for Tauri API (in case injection is delayed)
+        function waitForTauri(maxAttempts = 100) {
+            dlog('waitForTauri: starting poll...');
+            return new Promise((resolve) => {
+                let attempts = 0;
+                const check = () => {
+                    try {
+                        if (window.__TAURI__) {
+                            tauriApi = window.__TAURI__;
+                            tauriReady = true;
+                            dlog('waitForTauri: SUCCESS - window.__TAURI__ found');
+                            resolve(true);
+                            return;
+                        }
+                    } catch (e) {
+                        dlog('waitForTauri: error checking __TAURI__: ' + e);
+                    }
+                    attempts++;
+                    if (attempts >= maxAttempts) {
+                        dlog('waitForTauri: FAILED after ' + maxAttempts + ' attempts');
+                        resolve(false);
+                        return;
+                    }
+                    setTimeout(check, 50);
+                };
+                check();
+            });
+        }
+
+        // Tauri 2.x API paths: core.invoke, dialog, window.getCurrentWindow
+        function getInvoke() { return tauriApi?.core?.invoke; }
+        function getDialog() { return tauriApi?.dialog; }
+        function getWindow() { return tauriApi?.window; }
+
+        const elements = {};
+
+        // Initialize elements after DOM ready
+        function initElements() {
+            dlog('initElements: finding DOM elements...');
+            elements.phoenixBadge = document.getElementById('phoenix-badge');
+            elements.phoenixInfo = document.getElementById('phoenix-info');
+            elements.phoenixPath = document.getElementById('phoenix-path');
+            elements.browseBtn = document.getElementById('browse-btn');
+            elements.installBtn = document.getElementById('install-btn');
+            elements.pathTooltip = document.getElementById('path-tooltip');
+            elements.progressContainer = document.getElementById('progress-container');
+            elements.progressBar = document.getElementById('progress-bar');
+            elements.logArea = document.getElementById('log-area');
+            elements.logToolbar = document.getElementById('log-toolbar');
+            elements.copyLogsBtn = document.getElementById('copy-logs-btn');
+            elements.clearLogsBtn = document.getElementById('clear-logs-btn');
+            elements.minimizeBtn = document.getElementById('minimize-btn');
+            elements.closeBtn = document.getElementById('close-btn');
+            elements.uninstallBtn = document.getElementById('uninstall-btn');
+            elements.repairBtn = document.getElementById('repair-btn');
+            elements.clearBtn = document.getElementById('clear-btn');
+            elements.launchBtn = document.getElementById('launch-btn');
+
+            dlog('initElements: found ' + Object.keys(elements).filter(k => elements[k]).length + '/' + Object.keys(elements).length + ' elements');
+            for (const [k, v] of Object.entries(elements)) {
+                if (!v) dlog('  MISSING: ' + k);
+            }
+        }
+
+        let isInstalling = false;
+
+        // Log helper
+        function log(msg, type = 'info') {
+            const entry = `[${new Date().toLocaleTimeString('en-US', { hour12: false })}] ${msg}`;
+            debugLog.push(entry);
+            console.log(entry);
+            
+            if (!elements.logArea) {
+                return;
+            }
+            // Only append to DOM if log area is visible
+            if (elements.logArea.classList.contains('hidden')) {
+                return;
+            }
+            const div = document.createElement('div');
+            div.className = 'log-entry fade-in';
+            const time = new Date().toLocaleTimeString('en-US', { hour12: false });
+            let color = 'var(--text-dim)';
+            if (type === 'success') color = 'var(--success)';
+            if (type === 'danger') color = 'var(--danger)';
+            if (type === 'warning') color = 'var(--warning)';
+            div.innerHTML = `<span class="log-time" style="color:var(--text-muted)">[${time}]</span><span style="color:${color}">${msg}</span>`;
+            elements.logArea.appendChild(div);
+            elements.logArea.scrollTop = elements.logArea.scrollHeight;
+        }
+
+        // Minimize window
+        window.minimize = async function() {
+            dlog('minimize: called');
+            const windowApi = getWindow();
+            if (!windowApi || !windowApi.getCurrentWindow) {
+                log('Tauri window API not available — minimize failed', 'danger');
+                return;
+            }
+            try {
+                const currentWindow = windowApi.getCurrentWindow();
+                dlog('minimize: calling currentWindow.minimize()...');
+                await currentWindow.minimize();
+                dlog('minimize: SUCCESS');
+            } catch (e) {
+                dlog('minimize: ERROR: ' + e);
+                log(`Minimize failed: ${e}`, 'danger');
+            }
+        };
+
+        // Close window
+        window.closeWindow = async function() {
+            dlog('closeWindow: called');
+            const windowApi = getWindow();
+            if (!windowApi || !windowApi.getCurrentWindow) {
+                log('Tauri window API not available — close failed', 'danger');
+                return;
+            }
+            try {
+                const currentWindow = windowApi.getCurrentWindow();
+                dlog('closeWindow: calling currentWindow.close()...');
+                await currentWindow.close();
+                dlog('closeWindow: SUCCESS');
+            } catch (e) {
+                dlog('closeWindow: ERROR: ' + e);
+                log(`Close failed: ${e}`, 'danger');
+            }
+        };
+
+        // Check Phoenix on load
+        async function checkPhoenix() {
+            dlog('checkPhoenix: called');
+            try {
+                const invoke = getInvoke();
+                if (!invoke) {
+                    throw new Error('Tauri API not loaded (no invoke)');
+                }
+                log('Checking for Discord Phoenix...');
+                dlog('checkPhoenix: invoking check_phoenix...');
+                const result = await invoke('check_phoenix');
+                dlog('checkPhoenix: result = ' + JSON.stringify(result));
+                if (result.installed) {
+                    elements.phoenixBadge.textContent = 'Found';
+                    elements.phoenixBadge.className = 'badge success';
+                    elements.phoenixInfo.textContent = `Path: ${result.path}`;
+                    elements.phoenixPath.value = result.path;
+                    elements.phoenixPath.dataset.autoDetectedPath = result.path;
+                    
+                    // Check if Sunbird is already installed
+                    if (result.sunbird_installed === true) {
+                        elements.pathTooltip.textContent = 'Sunbird already installed';
+                        elements.pathTooltip.style.color = 'var(--success)';
+                        elements.installBtn.textContent = 'Already Patched';
+                        elements.installBtn.disabled = true;
+                        elements.installBtn.style.background = 'var(--success)';
+                        
+                        // Update plugin status badge
+                        const pluginBadge = document.getElementById('plugin-badge');
+                        const pluginInfo = document.getElementById('plugin-info');
+                        if (pluginBadge) {
+                            pluginBadge.textContent = 'Patched';
+                            pluginBadge.className = 'badge success';
+                        }
+                        if (pluginInfo) {
+                            pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
+                        }
+                    } else {
+                        elements.pathTooltip.textContent = 'Phoenix detected at this location';
+                        elements.pathTooltip.style.color = 'var(--success)';
+                        elements.installBtn.textContent = 'Patch';
+                        elements.installBtn.disabled = false;
+                        elements.installBtn.style.background = '';
+                        
+                        // Reset plugin status badge
+                        const pluginBadge = document.getElementById('plugin-badge');
+                        const pluginInfo = document.getElementById('plugin-info');
+                        if (pluginBadge) {
+                            pluginBadge.textContent = 'Not Patched';
+                            pluginBadge.className = 'badge danger';
+                        }
+                        if (pluginInfo) {
+                            pluginInfo.textContent = 'Click "Patch" to install plugins into Discord Phoenix.';
+                        }
+                    }
+                    
+                    elements.uninstallBtn.disabled = result.sunbird_installed !== true;
+                    elements.repairBtn.disabled = false;
+                    
+                    // Enable Launch Phoenix only if Sunbird is installed
+                    if (result.sunbird_installed === true) {
+                        elements.launchBtn.disabled = false;
+                        elements.launchBtn.style.opacity = '1';
+                        elements.launchBtn.title = '';
+                    } else {
+                        elements.launchBtn.disabled = true;
+                        elements.launchBtn.style.opacity = '0.5';
+                        elements.launchBtn.title = 'Patch first to enable launch';
+                    }
+                    
+                    log('Phoenix detected!' + (result.sunbird_installed === true ? ' (Sunbird already installed)' : ''), 'success');
+                } else {
+                    elements.phoenixBadge.textContent = 'Not Found';
+                    elements.phoenixBadge.className = 'badge danger';
+                    elements.phoenixInfo.textContent = 'Discord Phoenix was not found in standard locations.';
+                    elements.pathTooltip.textContent = 'Please select your Phoenix installation folder manually';
+                    elements.pathTooltip.style.color = 'var(--warning)';
+                    log('Phoenix not found in default locations', 'warning');
+                }
+            } catch (err) {
+                dlog('checkPhoenix: ERROR: ' + err);
+                elements.phoenixBadge.textContent = 'Error';
+                elements.phoenixBadge.className = 'badge danger';
+                elements.phoenixInfo.textContent = err.message || String(err);
+                log(`Error: ${err}`, 'danger');
+            }
+        }
+
+        // Browse for Phoenix folder (native Windows picker via Rust command)
+        async function browseFolder() {
+            dlog('browseFolder: called');
+            try {
+                const invoke = getInvoke();
+                if (!invoke) {
+                    throw new Error('Tauri API not loaded');
+                }
+                dlog('browseFolder: invoking browse_folder...');
+                const result = await invoke('browse_folder');
+                dlog('browseFolder: result = ' + JSON.stringify(result));
+                if (result) {
+                    elements.phoenixPath.value = result;
+                    // Only set detectedPath if not already set (keep auto-detected as restore target)
+                    if (!elements.phoenixPath.dataset.detectedPath) {
+                        elements.phoenixPath.dataset.detectedPath = result;
+                    }
+                    elements.pathTooltip.textContent = 'Selected folder';
+                    elements.pathTooltip.style.color = 'var(--text-dim)';
+                    log(`Selected: ${result}`);
+                    elements.installBtn.disabled = false;
+                    elements.uninstallBtn.disabled = false;
+                    elements.repairBtn.disabled = false;
+                    elements.launchBtn.disabled = false;
+                }
+            } catch (err) {
+                dlog('browseFolder: ERROR: ' + err);
+                log(`Browse failed: ${err}`, 'danger');
+            }
+        }
+
+        // Install Arctic patches
+        async function installSunbird() {
+            dlog('installSunbird: called');
+            const path = elements.phoenixPath.value.trim();
+            if (!path) {
+                log('Please select a Phoenix path first', 'danger');
+                return;
+            }
+
+            isInstalling = true;
+            elements.installBtn.disabled = true;
+            elements.installBtn.textContent = 'Patching...';
+            elements.progressContainer.style.display = 'block';
+            elements.progressBar.style.width = '10%';
+
+            try {
+                const invoke = getInvoke();
+                if (!invoke) {
+                    throw new Error('Tauri API not loaded');
+                }
+                log('Starting Arctic Patcher installation...', 'warning');
+                log('Note: Windows Defender may flag the Sunbird installer. If blocked, click "More info" → "Run anyway".', 'warning');
+                log('Downloading Sunbird installer v0.8.2...', 'info');
+                dlog('installSunbird: invoking install_sunbird with path=' + path);
+                const result = await invoke('install_sunbird', { phoenixPath: path });
+                dlog('installSunbird: result = ' + JSON.stringify(result));
+                elements.progressBar.style.width = '100%';
+
+                if (result.success) {
+                    log(result.message, 'success');
+                    elements.installBtn.textContent = 'Patched';
+                    elements.installBtn.style.background = 'var(--success)';
+                    elements.installBtn.disabled = true;
+                    elements.installBtn.title = 'Already patched';
+                    
+                    // Update plugin status badge
+                    const pluginBadge = document.getElementById('plugin-badge');
+                    const pluginInfo = document.getElementById('plugin-info');
+                    if (pluginBadge) {
+                        pluginBadge.textContent = 'Patched';
+                        pluginBadge.className = 'badge success';
+                    }
+                    if (pluginInfo) {
+                        pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
+                    }
+                    
+                    // Enable Launch Phoenix
+                    elements.launchBtn.disabled = false;
+                    elements.launchBtn.style.opacity = '1';
+                    elements.launchBtn.title = '';
+                } else {
+                    log(result.message, 'danger');
+                    elements.installBtn.disabled = false;
+                    elements.installBtn.textContent = 'Patch';
+                    elements.installBtn.style.background = '';
+                }
+            } catch (err) {
+                dlog('installSunbird: ERROR: ' + err);
+                log(`Installation failed: ${err}`, 'danger');
+                elements.installBtn.disabled = false;
+                elements.installBtn.textContent = 'Patch';
+                elements.installBtn.style.background = '';
+            } finally {
+                isInstalling = false;
+                setTimeout(() => {
+                    elements.progressContainer.style.display = 'none';
+                    elements.progressBar.style.width = '0%';
+                }, 500);
+            }
+        }
+
+        // Uninstall Arctic plugins
+        async function uninstallSunbird() {
+            dlog('uninstallSunbird: called');
+            const path = elements.phoenixPath.value.trim();
+            if (!path) {
+                log('Please select a Phoenix path first', 'danger');
+                return;
+            }
+
+            isInstalling = true;
+            elements.uninstallBtn.disabled = true;
+            elements.uninstallBtn.textContent = 'Uninstalling...';
+            elements.progressContainer.style.display = 'block';
+            elements.progressBar.style.width = '50%';
+
+            try {
+                const invoke = getInvoke();
+                if (!invoke) {
+                    throw new Error('Tauri API not loaded');
+                }
+                log('Starting Arctic Patcher uninstall...', 'warning');
+                log('Note: Windows Defender may flag the Sunbird installer. If blocked, click "More info" → "Run anyway".', 'warning');
+                dlog('uninstallSunbird: invoking uninstall_sunbird with path=' + path);
+                const result = await invoke('uninstall_sunbird', { phoenixPath: path });
+                dlog('uninstallSunbird: result = ' + JSON.stringify(result));
+                elements.progressBar.style.width = '100%';
+
+                if (result.success) {
+                    log(result.message, 'success');
+                    elements.uninstallBtn.textContent = 'Uninstalled';
+                    elements.uninstallBtn.style.background = 'var(--success)';
+                    elements.uninstallBtn.disabled = true;
+                    elements.uninstallBtn.title = 'Already uninstalled';
+                    
+                    // Update plugin status badge
+                    const pluginBadge = document.getElementById('plugin-badge');
+                    const pluginInfo = document.getElementById('plugin-info');
+                    if (pluginBadge) {
+                        pluginBadge.textContent = 'Not Patched';
+                        pluginBadge.className = 'badge danger';
+                    }
+                    if (pluginInfo) {
+                        pluginInfo.textContent = 'Arctic Patcher not applied. Click "Patch" to install.';
+                    }
+                    
+                    // Re-enable Patch button
+                    elements.installBtn.disabled = false;
+                    elements.installBtn.textContent = 'Patch';
+                    elements.installBtn.style.background = '';
+                    elements.installBtn.title = '';
+                    
+                    // Disable Launch Phoenix until patched again
+                    elements.launchBtn.disabled = true;
+                    elements.launchBtn.style.opacity = '0.5';
+                    elements.launchBtn.title = 'Patch first to enable launch';
+                    
+                    // Refresh Phoenix status to update UI
+                    setTimeout(() => checkPhoenix(), 500);
+                } else {
+                    log(result.message, 'danger');
+                    elements.uninstallBtn.disabled = false;
+                    elements.uninstallBtn.textContent = 'Uninstall';
+                    elements.uninstallBtn.style.background = '';
+                }
+            } catch (err) {
+                dlog('uninstallSunbird: ERROR: ' + err);
+                log(`Uninstall failed: ${err}`, 'danger');
+                elements.uninstallBtn.disabled = false;
+                elements.uninstallBtn.textContent = 'Uninstall';
+                elements.uninstallBtn.style.background = '';
+            } finally {
+                isInstalling = false;
+                setTimeout(() => {
+                    elements.progressContainer.style.display = 'none';
+                    elements.progressBar.style.width = '0%';
+                }, 500);
+            }
+        }
+
+        // Repair Arctic plugins (reinstall to fix/verify files)
+        async function repairSunbird() {
+            dlog('repairSunbird: called');
+            const path = elements.phoenixPath.value.trim();
+            if (!path) {
+                log('Please select a Phoenix path first', 'danger');
+                return;
+            }
+
+            isInstalling = true;
+            elements.repairBtn.disabled = true;
+            elements.repairBtn.textContent = 'Repairing...';
+            elements.progressContainer.style.display = 'block';
+            elements.progressBar.style.width = '50%';
+
+            try {
+                const invoke = getInvoke();
+                if (!invoke) {
+                    throw new Error('Tauri API not loaded');
+                }
+                log('Starting Arctic Patcher repair (reinstall)...', 'warning');
+                log('Note: Windows Defender may flag the Sunbird installer. If blocked, click "More info" → "Run anyway".', 'warning');
+                dlog('repairSunbird: invoking repair_sunbird with path=' + path);
+                const result = await invoke('repair_sunbird', { phoenixPath: path });
+                dlog('repairSunbird: result = ' + JSON.stringify(result));
+                elements.progressBar.style.width = '100%';
+
+                if (result.success) {
+                    log(result.message, 'success');
+                    elements.repairBtn.textContent = 'Repaired';
+                    elements.repairBtn.style.background = 'var(--success)';
+                    elements.repairBtn.disabled = true;
+                    elements.repairBtn.title = 'Already repaired';
+                    
+                    // Update plugin status badge
+                    const pluginBadge = document.getElementById('plugin-badge');
+                    const pluginInfo = document.getElementById('plugin-info');
+                    if (pluginBadge) {
+                        pluginBadge.textContent = 'Patched';
+                        pluginBadge.className = 'badge success';
+                    }
+                    if (pluginInfo) {
+                        pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
+                    }
+                    
+                    // Ensure Patch button is disabled
+                    elements.installBtn.disabled = true;
+                    elements.installBtn.textContent = 'Patched';
+                    elements.installBtn.style.background = 'var(--success)';
+                    elements.installBtn.title = 'Already patched';
+                    
+                    // Enable Launch Phoenix after repair
+                    elements.launchBtn.disabled = false;
+                    elements.launchBtn.style.opacity = '1';
+                    elements.launchBtn.title = '';
+                } else {
+                    log(result.message, 'danger');
+                    elements.repairBtn.disabled = false;
+                    elements.repairBtn.textContent = 'Repair';
+                    elements.repairBtn.style.background = '';
+                }
+            } catch (err) {
+                dlog('repairSunbird: ERROR: ' + err);
+                log(`Repair failed: ${err}`, 'danger');
+                elements.repairBtn.disabled = false;
+                elements.repairBtn.textContent = 'Repair';
+                elements.repairBtn.style.background = '';
+            } finally {
+                isInstalling = false;
+                setTimeout(() => {
+                    elements.progressContainer.style.display = 'none';
+                    elements.progressBar.style.width = '0%';
+                }, 500);
+            }
+        }
+
+        // Launch Phoenix Discord
+        async function launchPhoenix() {
+            dlog('launchPhoenix: called');
+            const path = elements.phoenixPath.value.trim();
+            if (!path) {
+                log('Please select a Phoenix path first', 'danger');
+                return;
+            }
+
+            try {
+                const invoke = getInvoke();
+                if (!invoke) {
+                    throw new Error('Tauri API not loaded');
+                }
+                log('Launching Discord Phoenix...', 'warning');
+                dlog('launchPhoenix: invoking launch_phoenix with path=' + path);
+                const result = await invoke('launch_phoenix', { phoenixPath: path });
+                dlog('launchPhoenix: result = ' + JSON.stringify(result));
+
+                if (result.success) {
+                    log(result.message, 'success');
+                    elements.launchBtn.textContent = 'Launched';
+                    elements.launchBtn.style.background = 'var(--success)';
+                    elements.launchBtn.disabled = true;
+                    setTimeout(() => {
+                        elements.launchBtn.textContent = 'Launch Phoenix';
+                        elements.launchBtn.style.background = '';
+                        elements.launchBtn.disabled = false;
+                    }, 2000);
+                } else {
+                    log(result.message, 'danger');
+                }
+            } catch (err) {
+                dlog('launchPhoenix: ERROR: ' + err);
+                log(`Launch failed: ${err}`, 'danger');
+            }
+        }
+
+        // Setup event listeners
+        function setupListeners() {
+            dlog('setupListeners: attaching event listeners...');
+            
+            if (elements.browseBtn) {
+                elements.browseBtn.addEventListener('click', () => {
+                    dlog('browseBtn: CLICK');
+                    browseFolder();
+                });
+                dlog('  browseBtn: listener attached');
+            } else {
+                dlog('  browseBtn: NOT FOUND');
+            }
+
+            if (elements.installBtn) {
+                elements.installBtn.addEventListener('click', () => {
+                    dlog('installBtn: CLICK');
+                    installSunbird();
+                });
+                dlog('  installBtn: listener attached');
+            } else {
+                dlog('  installBtn: NOT FOUND');
+            }
+
+            if (elements.uninstallBtn) {
+                elements.uninstallBtn.addEventListener('click', () => {
+                    dlog('uninstallBtn: CLICK');
+                    uninstallSunbird();
+                });
+                dlog('  uninstallBtn: listener attached');
+            } else {
+                dlog('  uninstallBtn: NOT FOUND');
+            }
+
+            if (elements.repairBtn) {
+                elements.repairBtn.addEventListener('click', () => {
+                    dlog('repairBtn: CLICK');
+                    repairSunbird();
+                });
+                dlog('  repairBtn: listener attached');
+            } else {
+                dlog('  repairBtn: NOT FOUND');
+            }
+
+            if (elements.launchBtn) {
+                elements.launchBtn.addEventListener('click', () => {
+                    dlog('launchBtn: CLICK');
+                    launchPhoenix();
+                });
+                dlog('  launchBtn: listener attached');
+            } else {
+                dlog('  launchBtn: NOT FOUND');
+            }
+
+            if (elements.clearBtn) {
+                elements.clearBtn.addEventListener('click', () => {
+                    dlog('clearBtn: CLICK');
+                    const currentPath = elements.phoenixPath.value.trim();
+                    if (!currentPath) {
+                        // Restore auto-detected path if available
+                        const autoDetectedPath = elements.phoenixPath.dataset.autoDetectedPath;
+                        if (autoDetectedPath) {
+                            elements.phoenixPath.value = autoDetectedPath;
+                            elements.pathTooltip.textContent = 'Restored auto-detected path';
+                            elements.pathTooltip.style.color = 'var(--success)';
+                            elements.installBtn.disabled = false;
+                            elements.uninstallBtn.disabled = false;
+                            elements.repairBtn.disabled = false;
+                            log('Restored auto-detected Phoenix path');
+                        }
+                    } else {
+                        elements.phoenixPath.value = '';
+                        elements.installBtn.disabled = true;
+                        elements.uninstallBtn.disabled = true;
+                        elements.repairBtn.disabled = true;
+                        elements.pathTooltip.textContent = 'Path cleared';
+                        elements.pathTooltip.style.color = 'var(--text-dim)';
+                        log('Path cleared');
+                    }
+                });
+                dlog('  clearBtn: listener attached');
+            } else {
+                dlog('  clearBtn: NOT FOUND');
+            }
+
+            if (elements.clearLogsBtn) {
+                elements.clearLogsBtn.addEventListener('click', () => {
+                    dlog('clearLogsBtn: CLICK');
+                    debugLog.length = 0;
+                    if (elements.logArea) {
+                        elements.logArea.innerHTML = '';
+                    }
+                    log('Logs cleared');
+                });
+                dlog('  clearLogsBtn: listener attached');
+            } else {
+                dlog('  clearLogsBtn: NOT FOUND');
+            }
+
+            if (elements.copyLogsBtn) {
+                elements.copyLogsBtn.addEventListener('click', () => {
+                    dlog('copyLogsBtn: CLICK');
+                    const logText = debugLog.join('\n');
+                    navigator.clipboard.writeText(logText).then(() => {
+                        log('Logs copied to clipboard', 'success');
+                    }).catch(err => {
+                        log(`Failed to copy logs: ${err}`, 'danger');
+                    });
+                });
+                dlog('  copyLogsBtn: listener attached');
+            } else {
+                dlog('  copyLogsBtn: NOT FOUND');
+            }
+
+            if (elements.minimizeBtn) {
+                elements.minimizeBtn.addEventListener('click', () => {
+                    dlog('minimizeBtn: CLICK');
+                    window.minimize();
+                });
+                dlog('  minimizeBtn: listener attached');
+            } else {
+                dlog('  minimizeBtn: NOT FOUND');
+            }
+
+            if (elements.closeBtn) {
+                elements.closeBtn.addEventListener('click', () => {
+                    dlog('closeBtn: CLICK');
+                    window.closeWindow();
+                });
+                dlog('  closeBtn: listener attached');
+            } else {
+                dlog('  closeBtn: NOT FOUND');
+            }
+        }
+
+        // Global error handler
+        window.addEventListener('error', (e) => {
+            dlog('JS ERROR: ' + e.message);
+            if (elements.logArea) {
+                log(`JS Error: ${e.message}`, 'danger');
+            }
+        });
+
+        // Initialize after DOM ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                dlog('DOMContentLoaded fired');
+                initElements();
+                setupListeners();
+                waitForTauri().then((ready) => {
+                    if (ready) {
+                        log('Tauri API loaded', 'success');
+                        checkPhoenix();
+                    } else {
+                        log('Tauri API failed to load — running in limited mode', 'danger');
+                        elements.phoenixBadge.textContent = 'Tauri API Failed';
+                        elements.phoenixBadge.className = 'badge danger';
+                        elements.phoenixInfo.textContent = 'Could not load Tauri API. Try running as administrator.';
+                    }
+                });
+            });
+        } else {
+            dlog('DOM already ready');
+            initElements();
+            setupListeners();
+            waitForTauri().then((ready) => {
+                if (ready) {
+                    log('Tauri API loaded', 'success');
+                    checkPhoenix();
+                } else {
+                    log('Tauri API failed to load — running in limited mode', 'danger');
+                    elements.phoenixBadge.textContent = 'Tauri API Failed';
+                    elements.phoenixBadge.className = 'badge danger';
+                    elements.phoenixInfo.textContent = 'Could not load Tauri API. Try running as administrator.';
+                }
+            });
+        }
+
+        dlog('=== SCRIPT END (initialization queued) ===');
+
+        // Toggle debug log with Ctrl+Shift+D
+        let logVisible = true;
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.shiftKey && e.key === 'D') {
+                logVisible = !logVisible;
+                if (elements.logArea) {
+                    elements.logArea.classList.toggle('hidden', !logVisible);
+                }
+                if (elements.logToolbar) {
+                    elements.logToolbar.classList.toggle('hidden', !logVisible);
+                }
+            }
+        });
+    </script>
+</body>
+</html>

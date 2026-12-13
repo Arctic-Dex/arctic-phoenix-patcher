@@ -1,0 +1,41 @@
+{
+  "productName": "Arctic Phoenix Patcher",
+  "version": "1.0.0",
+  "identifier": "com.arctic.phoenix-patcher",
+  "build": {
+    "frontendDist": "../src-frontend/src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "appDirectoriesOverride": "arctic-phoenix-patcher",
+    "windows": [
+      {
+        "title": "Arctic Phoenix Patcher",
+        "width": 520,
+        "height": 480,
+        "minWidth": 520,
+        "minHeight": 480,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": false,
+        "transparent": false,
+        "backgroundColor": "#1d2021",
+        "center": true,
+        "skipTaskbar": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' tauri: 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com https://github.com;"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    }
+  }
+}

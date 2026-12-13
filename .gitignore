@@ -1,0 +1,36 @@
+# Build artifacts
+/target
+**/target
+**/Cargo.lock
+**/gen/
+**/bundle/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Personal settings (never commit)
+vencord-settings-backup.json
+*.json.backup
+
+# Built binaries
+*.exe
+*.dll
+*.sig
+
+# External dependencies (cloned locally, not committed)
+sunbird-sdk/
+sdk-macros/
+
+# Root Cargo.toml (not part of patcher)
+Cargo.toml
+
+# Phoenix/Discord directories
+DiscordPhoenix/
+phoenix-*/
