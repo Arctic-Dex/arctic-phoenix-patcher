@@ -656,7 +656,13 @@
                 if (result.installed) {
                     elements.phoenixBadge.textContent = 'Found';
                     elements.phoenixBadge.className = 'badge success';
-                    elements.phoenixInfo.textContent = `Path: ${result.path}`;
+                    // Show all found paths if multiple
+                    if (result.paths && result.paths.length > 1) {
+                        elements.phoenixInfo.textContent = `Found ${result.paths.length} installations: ${result.paths.join(', ')}`;
+                        log(`Found ${result.paths.length} Phoenix installations`, 'success');
+                    } else {
+                        elements.phoenixInfo.textContent = `Path: ${result.path}`;
+                    }
                     elements.phoenixPath.value = result.path;
                     elements.phoenixPath.dataset.autoDetectedPath = result.path;
                     

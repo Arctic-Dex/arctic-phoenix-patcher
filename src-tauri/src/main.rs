@@ -70,6 +70,7 @@ async fn ensure_sunbird_installer() -> Result<PathBuf, String> {
 struct PhxInfo {
     installed: bool,
     path: Option<String>,
+    paths: Vec<String>,
     sunbird_installed: Option<bool>,
 }
 
@@ -82,32 +83,58 @@ fn check_phoenix() -> Result<PhxInfo, String> {
     // Canonicalize to resolve symlinks and normalize — rejects relative path injection
     let discord_dir = discord_dir.canonicalize().unwrap_or(discord_dir.clone());
 
-    for version in &["phoenix-2.0.101321", "phoenix"] {
-        let path = discord_dir.join(version);
-        if path.is_dir() {
+    let mut found_paths: Vec<String> = Vec::new();
+    let mut sunbird_installed_flag = false;
+
+    // Scan all phoenix installations under Discord directory
+    if let Ok(entries) = std::fs::read_dir(&discord_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if !name.contains("phoenix") {
+                continue;
+            }
             // Verify Discord.exe or DiscordDevelopment.exe exists inside — prevents false positives
             if path.join("Discord.exe").is_file() || path.join("DiscordDevelopment.exe").is_file() {
-                // Check if Sunbird is already installed (hook DLLs present)
-                let sunbird_installed = path.join("DiscordHook.dll").is_file() && path.join("DiscordHook64.dll").is_file();
-                
-                // Strip Windows extended-length prefix (\\?\\) for clean display
+                // Strip Windows extended-length prefix (\\\\?\\\\) for clean display
                 let mut display_path = path.to_string_lossy().to_string();
                 if display_path.starts_with(r"\\?\") {
                     display_path = display_path[4..].to_string();
                 }
-                return Ok(PhxInfo {
-                    installed: true,
-                    path: Some(display_path),
-                    sunbird_installed: Some(sunbird_installed),
-                });
+                found_paths.push(display_path);
             }
         }
     }
 
+    if found_paths.is_empty() {
+        return Ok(PhxInfo {
+            installed: false,
+            path: None,
+            paths: Vec::new(),
+            sunbird_installed: None,
+        });
+    }
+
+    // Deep check for Sunbird: hook DLLs present in ANY of the found paths
+    for p in &found_paths {
+        let base = PathBuf::from(p);
+        let hook32 = base.join("DiscordHook.dll").is_file();
+        let hook64 = base.join("DiscordHook64.dll").is_file();
+        if hook32 && hook64 {
+            sunbird_installed_flag = true;
+            break;
+        }
+    }
+
+    let primary_path = found_paths.first().cloned();
     Ok(PhxInfo {
-        installed: false,
-        path: None,
-        sunbird_installed: None,
+        installed: !found_paths.is_empty(),
+        path: primary_path,
+        paths: found_paths,
+        sunbird_installed: Some(sunbird_installed_flag),
     })
 }
 
