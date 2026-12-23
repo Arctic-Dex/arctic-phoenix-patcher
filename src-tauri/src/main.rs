@@ -49,101 +49,65 @@ fn get_eq_dir() -> Result<PathBuf, String> {
 }
 
 #[derive(serde::Serialize)]
-struct PhxInfo {
-    installed: bool,
-    path: Option<String>,
-    paths: Vec<String>,
-    equicord_installed: Option<bool>,
-}
-
-fn phoenix_dirs(discord_dir: &PathBuf) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = Vec::new();
-    if let Ok(entries) = fs::read_dir(discord_dir) {
-        for entry in entries.into_iter().flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if !name.contains("phoenix") {
-                continue;
-            }
-            if path.join("Discord.exe").is_file() || path.join("DiscordDevelopment.exe").is_file() {
-                paths.push(path);
-            }
-        }
-    }
-    paths
+struct StatusInfo {
+    phoenix_found: bool,
+    equicord_installed: bool,
+    message: String,
 }
 
 #[tauri::command]
-fn check_phoenix() -> Result<PhxInfo, String> {
-    let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
-    let discord_dir = PathBuf::from(&local_appdata).join("Discord");
-    let discord_dir = discord_dir.canonicalize().unwrap_or(discord_dir.clone());
-
-    let dirs = phoenix_dirs(&discord_dir);
-
-    if dirs.is_empty() {
-        return Ok(PhxInfo {
-            installed: false,
-            path: None,
-            paths: Vec::new(),
-            equicord_installed: None,
+fn check_status() -> Result<StatusInfo, String> {
+    let eq_dir = get_eq_dir()?;
+    let inject_exe = eq_dir.join(EQ_INJECT_NAME);
+    if !inject_exe.is_file() {
+        return Ok(StatusInfo {
+            phoenix_found: false,
+            equicord_installed: false,
+            message: "Equicord binaries not found".to_string(),
         });
     }
 
-    let mut equicord_installed_flag = false;
-    for p in &dirs {
-        if p.join("version.dll").is_file() {
-            equicord_installed_flag = true;
-            break;
-        }
-    }
+    // Run equicord-inject.exe --status (or just run without args to see if it detects)
+    let output = Command::new(&inject_exe).output()
+        .map_err(|e| format!("Failed to run equicord-inject: {}", e))?;
+    
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let combined = format!("{} {}", stdout, stderr);
+    
+    // Parse output to determine status
+    let phoenix_found = combined.contains("Discord Phoenix") || combined.contains("phoenix");
+    let equicord_installed = combined.contains("version.dll is installed") || combined.contains("already installed");
+    
+    let message = if combined.contains("could not open") && combined.contains("Discord.exe") {
+        "Close Discord Phoenix first".to_string()
+    } else if combined.contains("version.dll is installed") {
+        "Equicord already installed".to_string()
+    } else if phoenix_found {
+        "Phoenix detected, Equicord not installed".to_string()
+    } else {
+        "Discord Phoenix not found".to_string()
+    };
 
-    let primary_path = dirs[0].to_string_lossy().to_string();
-    let paths: Vec<String> = dirs.iter().map(|p| p.to_string_lossy().to_string()).collect();
-
-    Ok(PhxInfo {
-        installed: true,
-        path: Some(primary_path),
-        paths,
-        equicord_installed: Some(equicord_installed_flag),
+    Ok(StatusInfo {
+        phoenix_found,
+        equicord_installed,
+        message,
     })
 }
 
 #[derive(serde::Serialize)]
-struct InstallResult {
+struct ActionResult {
     success: bool,
     message: String,
 }
 
 #[tauri::command]
-fn install_equicord(phoenix_path: Option<String>) -> Result<InstallResult, String> {
-    let phoenix_dir = match phoenix_path {
-        Some(p) => {
-            let pb = PathBuf::from(&p);
-            if !pb.is_dir() {
-                return Ok(InstallResult { success: false, message: "Phoenix path does not exist".to_string() });
-            }
-            pb.canonicalize().map_err(|e| format!("Invalid path: {}", e))?
-        }
-        None => {
-            let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
-            let discord_dir = PathBuf::from(&local_appdata).join("Discord");
-            let dirs = phoenix_dirs(&discord_dir);
-            dirs.into_iter().next().ok_or_else(|| "Discord Phoenix not found".to_string())?
-        }
-    };
-
-    if !phoenix_dir.join("Discord.exe").is_file() && !phoenix_dir.join("DiscordDevelopment.exe").is_file() {
-        return Ok(InstallResult { success: false, message: "Discord executable not found in Phoenix directory".to_string() });
-    }
-
+fn install_equicord() -> Result<ActionResult, String> {
     let eq_dir = get_eq_dir()?;
     let inject_exe = eq_dir.join(EQ_INJECT_NAME);
     if !inject_exe.is_file() {
-        return Ok(InstallResult { success: false, message: "Equicord binaries not found".to_string() });
+        return Ok(ActionResult { success: false, message: "Equicord binaries not found".to_string() });
     }
 
     let mut child = Command::new(&inject_exe)
@@ -160,76 +124,77 @@ fn install_equicord(phoenix_path: Option<String>) -> Result<InstallResult, Strin
     }
 
     let output = child.wait_with_output().map_err(|e| format!("Failed to wait on equicord-inject: {}", e))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Ok(InstallResult { success: false, message: format!("Equicord install failed: {}", stderr) });
-    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let combined = format!("{} {}", stdout, stderr);
 
-    Ok(InstallResult { success: true, message: "Equicord applied! Restart Discord Phoenix.".to_string() })
+    if output.status.success() {
+        Ok(ActionResult { success: true, message: "Equicord applied! Restart Discord Phoenix.".to_string() })
+    } else if combined.contains("could not open") && combined.contains("Discord.exe") {
+        Ok(ActionResult { success: false, message: "Close Discord Phoenix first, then try again.".to_string() })
+    } else if combined.contains("already installed") || combined.contains("version.dll is installed") {
+        Ok(ActionResult { success: true, message: "Equicord already installed.".to_string() })
+    } else {
+        Ok(ActionResult { success: false, message: format!("Install failed: {}", combined.trim()) })
+    }
 }
 
 #[tauri::command]
-fn uninstall_equicord(phoenix_path: Option<String>) -> Result<InstallResult, String> {
-    let _phoenix_dir = match phoenix_path {
-        Some(p) => {
-            let pb = PathBuf::from(&p);
-            if !pb.is_dir() {
-                return Ok(InstallResult { success: false, message: "Phoenix path does not exist".to_string() });
-            }
-            pb.canonicalize().map_err(|e| format!("Invalid path: {}", e))?
-        }
-        None => {
-            let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
-            let discord_dir = PathBuf::from(&local_appdata).join("Discord");
-            let dirs = phoenix_dirs(&discord_dir);
-            dirs.into_iter().next().ok_or_else(|| "Discord Phoenix not found".to_string())?
-        }
-    };
-
+fn uninstall_equicord() -> Result<ActionResult, String> {
     let eq_dir = get_eq_dir()?;
     let inject_exe = eq_dir.join(EQ_INJECT_NAME);
     if !inject_exe.is_file() {
-        return Ok(InstallResult { success: false, message: "Equicord binaries not found".to_string() });
+        return Ok(ActionResult { success: false, message: "Equicord binaries not found".to_string() });
     }
 
     let output = Command::new(&inject_exe).arg("--uninstall").output()
         .map_err(|e| format!("Failed to run equicord-inject --uninstall: {}", e))?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Ok(InstallResult { success: false, message: format!("Equicord uninstall failed: {}", stderr) });
+    
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let combined = format!("{} {}", stdout, stderr);
+
+    if output.status.success() {
+        Ok(ActionResult { success: true, message: "Equicord removed! Restart Discord Phoenix.".to_string() })
+    } else if combined.contains("could not open") && combined.contains("Discord.exe") {
+        Ok(ActionResult { success: false, message: "Close Discord Phoenix first, then try again.".to_string() })
+    } else if combined.contains("not installed") || combined.contains("no version.dll") {
+        Ok(ActionResult { success: true, message: "Equicord not installed.".to_string() })
+    } else {
+        Ok(ActionResult { success: false, message: format!("Uninstall failed: {}", combined.trim()) })
     }
-
-    Ok(InstallResult { success: true, message: "Equicord removed! Restart Discord Phoenix.".to_string() })
 }
 
 #[tauri::command]
-fn repair_equicord(phoenix_path: Option<String>) -> Result<InstallResult, String> {
-    let _ = uninstall_equicord(phoenix_path.clone());
-    install_equicord(phoenix_path)
+fn repair_equicord() -> Result<ActionResult, String> {
+    let _ = uninstall_equicord()?;
+    install_equicord()
 }
 
 #[tauri::command]
-fn browse_folder() -> Result<Option<String>, String> {
-    let fd = rfd::FileDialog::new().set_title("Select Discord Phoenix folder").pick_folder();
-    Ok(fd.map(|p| p.to_string_lossy().to_string()))
-}
-
-#[tauri::command]
-fn launch_phoenix(phoenix_path: Option<String>) -> Result<InstallResult, String> {
-    let phoenix_dir = match phoenix_path {
-        Some(p) => {
-            let pb = PathBuf::from(&p);
-            if !pb.is_dir() {
-                return Ok(InstallResult { success: false, message: "Phoenix path does not exist".to_string() });
+fn launch_phoenix() -> Result<ActionResult, String> {
+    let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
+    let discord_dir = PathBuf::from(&local_appdata).join("Discord");
+    
+    // Find phoenix folder
+    let mut phoenix_path = None;
+    if let Ok(entries) = fs::read_dir(&discord_dir) {
+        for entry in entries.into_iter().flatten() {
+            let path = entry.path();
+            if !path.is_dir() { continue; }
+            let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if name.contains("phoenix") {
+                if path.join("Discord.exe").is_file() || path.join("DiscordDevelopment.exe").is_file() {
+                    phoenix_path = Some(path);
+                    break;
+                }
             }
-            pb
         }
-        None => {
-            let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
-            let discord_dir = PathBuf::from(&local_appdata).join("Discord");
-            let dirs = phoenix_dirs(&discord_dir);
-            dirs.into_iter().next().ok_or_else(|| "Discord Phoenix not found".to_string())?
-        }
+    }
+    
+    let phoenix_dir = match phoenix_path {
+        Some(p) => p,
+        None => return Ok(ActionResult { success: false, message: "Discord Phoenix not found".to_string() }),
     };
 
     let discord_exe = phoenix_dir.join("Discord.exe");
@@ -246,23 +211,20 @@ fn launch_phoenix(phoenix_path: Option<String>) -> Result<InstallResult, String>
     #[cfg(not(windows))]
     Command::new(&exe).spawn().map_err(|e| format!("Failed to launch Discord Phoenix: {}", e))?;
 
-    Ok(InstallResult { success: true, message: "Discord Phoenix launched successfully!".to_string() })
+    Ok(ActionResult { success: true, message: "Discord Phoenix launched successfully!".to_string() })
 }
 
-#[derive(serde::Serialize)]
-struct SunbirdInfo {
-    sunbird_detected: bool,
-    sunbird_paths: Vec<String>,
-}
+#[tauri::command]
+fn switch_from_sunbird() -> Result<ActionResult, String> {
+    let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
+    let discord_dir = PathBuf::from(&local_appdata).join("Discord");
 
-fn sunbird_dirs(discord_dir: &PathBuf) -> Vec<PathBuf> {
-    let mut paths: Vec<PathBuf> = Vec::new();
-    if let Ok(entries) = fs::read_dir(discord_dir) {
+    // Remove Sunbird hook directories
+    let mut removed = false;
+    if let Ok(entries) = fs::read_dir(&discord_dir) {
         for entry in entries.into_iter().flatten() {
             let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
+            if !path.is_dir() { continue; }
             let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
             if name.contains("app-") {
                 let modules_dir = path.join("modules");
@@ -272,77 +234,39 @@ fn sunbird_dirs(discord_dir: &PathBuf) -> Vec<PathBuf> {
                         if !mod_path.is_dir() { continue; }
                         let mod_name = mod_path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
                         if mod_name.contains("discord_hook-1") {
-                            paths.push(mod_path);
+                            if let Err(e) = fs::remove_dir_all(&mod_path) {
+                                return Ok(ActionResult { 
+                                    success: false, 
+                                    message: format!("Failed to remove Sunbird hooks: {}", e) 
+                                });
+                            }
+                            removed = true;
                         }
                     }
                 }
             }
         }
     }
-    paths
-}
 
-#[tauri::command]
-fn detect_sunbird() -> Result<SunbirdInfo, String> {
-    let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
-    let discord_dir = PathBuf::from(&local_appdata).join("Discord");
-
-    let dirs = sunbird_dirs(&discord_dir);
-    let detected = !dirs.is_empty();
-    let paths: Vec<String> = dirs.iter().map(|p| p.to_string_lossy().to_string()).collect();
-
-    Ok(SunbirdInfo {
-        sunbird_detected: detected,
-        sunbird_paths: paths,
-    })
-}
-
-#[tauri::command]
-fn switch_from_sunbird() -> Result<InstallResult, String> {
-    let local_appdata = env::var("LOCALAPPDATA").map_err(|e| format!("LOCALAPPDATA not set: {}", e))?;
-    let discord_dir = PathBuf::from(&local_appdata).join("Discord");
-
-    let dirs = sunbird_dirs(&discord_dir);
-    if dirs.is_empty() {
-        return Ok(InstallResult {
-            success: false,
-            message: "No Sunbird installation found to switch from.".to_string(),
+    if !removed {
+        return Ok(ActionResult { 
+            success: false, 
+            message: "No Sunbird installation found to switch from.".to_string() 
         });
     }
 
-    // Remove all Sunbird hook directories
-    for sunbird_dir in &dirs {
-        if let Err(e) = fs::remove_dir_all(sunbird_dir) {
-            return Ok(InstallResult {
-                success: false,
-                message: format!("Failed to remove Sunbird hooks at {}: {}", sunbird_dir.display(), e),
-            });
-        }
-    }
-
-    // Then install Equicord into the default phoenix path
-    let phoenix_dirs = phoenix_dirs(&discord_dir);
-    if phoenix_dirs.is_empty() {
-        return Ok(InstallResult {
-            success: false,
-            message: "Discord Phoenix not found to install Equicord into.".to_string(),
-        });
-    }
-
-    let phoenix_path = Some(phoenix_dirs[0].to_string_lossy().to_string());
-    install_equicord(phoenix_path)
+    // Then install Equicord
+    install_equicord()
 }
 
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            check_phoenix,
+            check_status,
             install_equicord,
             uninstall_equicord,
             repair_equicord,
-            browse_folder,
             launch_phoenix,
-            detect_sunbird,
             switch_from_sunbird
         ])
         .run(tauri::generate_context!())
