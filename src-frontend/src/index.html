@@ -422,17 +422,6 @@
                 </div>
             </div>
 
-            <!-- Phoenix Path Section -->
-            <div class="section">
-                <div class="section-title">Phoenix Path</div>
-                <div class="path-selector">
-                    <input type="text" class="path-input" id="phoenix-path" placeholder="C:\Users\You\AppData\Local\Discord\phoenix">
-                    <button class="btn-secondary" id="browse-btn">Browse</button>
-                    <button class="btn-secondary" id="clear-btn" title="Clear path">×</button>
-                </div>
-                <span class="tooltip" id="path-tooltip"></span>
-            </div>
-
             <!-- Plugin Status Section -->
             <div class="section">
                 <div class="section-title">Plugin Status</div>
@@ -544,7 +533,13 @@
         // Tauri 2.x API paths: core.invoke, dialog, window.getCurrentWindow
         function getInvoke() { return tauriApi?.core?.invoke; }
         function getDialog() { return tauriApi?.dialog; }
-        function getWindow() { return tauriApi?.window; }
+        function getWindow() {
+            // Tauri 2.x: window API is at window.__TAURI__.window
+            if (window.__TAURI__ && window.__TAURI__.window) {
+                return window.__TAURI__.window;
+            }
+            return null;
+        }
 
         const elements = {};
 
@@ -553,10 +548,10 @@
             dlog('initElements: finding DOM elements...');
             elements.phoenixBadge = document.getElementById('phoenix-badge');
             elements.phoenixInfo = document.getElementById('phoenix-info');
-            elements.phoenixPath = document.getElementById('phoenix-path');
-            elements.browseBtn = document.getElementById('browse-btn');
             elements.installBtn = document.getElementById('install-btn');
-            elements.pathTooltip = document.getElementById('path-tooltip');
+            elements.uninstallBtn = document.getElementById('uninstall-btn');
+            elements.repairBtn = document.getElementById('repair-btn');
+            elements.launchBtn = document.getElementById('launch-btn');
             elements.progressContainer = document.getElementById('progress-container');
             elements.progressBar = document.getElementById('progress-bar');
             elements.logArea = document.getElementById('log-area');
@@ -565,10 +560,6 @@
             elements.clearLogsBtn = document.getElementById('clear-logs-btn');
             elements.minimizeBtn = document.getElementById('minimize-btn');
             elements.closeBtn = document.getElementById('close-btn');
-            elements.uninstallBtn = document.getElementById('uninstall-btn');
-            elements.repairBtn = document.getElementById('repair-btn');
-            elements.clearBtn = document.getElementById('clear-btn');
-            elements.launchBtn = document.getElementById('launch-btn');
 
             dlog('initElements: found ' + Object.keys(elements).filter(k => elements[k]).length + '/' + Object.keys(elements).length + ' elements');
             for (const [k, v] of Object.entries(elements)) {
@@ -663,17 +654,13 @@
                     } else {
                         elements.phoenixInfo.textContent = `Path: ${result.path}`;
                     }
-                    elements.phoenixPath.value = result.path;
-                    elements.phoenixPath.dataset.autoDetectedPath = result.path;
-                    
-                    // Check if Sunbird is already installed
-                    if (result.sunbird_installed === true) {
-                        elements.pathTooltip.textContent = 'Sunbird already installed';
-                        elements.pathTooltip.style.color = 'var(--success)';
+
+                    // Check if Equicord is already installed
+                    if (result.equicord_installed === true) {
                         elements.installBtn.textContent = 'Already Patched';
                         elements.installBtn.disabled = true;
                         elements.installBtn.style.background = 'var(--success)';
-                        
+
                         // Update plugin status badge
                         const pluginBadge = document.getElementById('plugin-badge');
                         const pluginInfo = document.getElementById('plugin-info');
@@ -685,12 +672,10 @@
                             pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
                         }
                     } else {
-                        elements.pathTooltip.textContent = 'Phoenix detected at this location';
-                        elements.pathTooltip.style.color = 'var(--success)';
                         elements.installBtn.textContent = 'Patch';
                         elements.installBtn.disabled = false;
                         elements.installBtn.style.background = '';
-                        
+
                         // Reset plugin status badge
                         const pluginBadge = document.getElementById('plugin-badge');
                         const pluginInfo = document.getElementById('plugin-info');
@@ -702,12 +687,12 @@
                             pluginInfo.textContent = 'Click "Patch" to install plugins into Discord Phoenix.';
                         }
                     }
-                    
-                    elements.uninstallBtn.disabled = result.sunbird_installed !== true;
+
+                    elements.uninstallBtn.disabled = result.equicord_installed !== true;
                     elements.repairBtn.disabled = false;
-                    
-                    // Enable Launch Phoenix only if Sunbird is installed
-                    if (result.sunbird_installed === true) {
+
+                    // Enable Launch Phoenix only if Equicord is installed
+                    if (result.equicord_installed === true) {
                         elements.launchBtn.disabled = false;
                         elements.launchBtn.style.opacity = '1';
                         elements.launchBtn.title = '';
@@ -716,14 +701,12 @@
                         elements.launchBtn.style.opacity = '0.5';
                         elements.launchBtn.title = 'Patch first to enable launch';
                     }
-                    
-                    log('Phoenix detected!' + (result.sunbird_installed === true ? ' (Sunbird already installed)' : ''), 'success');
+
+                    log('Phoenix detected!' + (result.equicord_installed === true ? ' (Equicord already installed)' : ''), 'success');
                 } else {
                     elements.phoenixBadge.textContent = 'Not Found';
                     elements.phoenixBadge.className = 'badge danger';
                     elements.phoenixInfo.textContent = 'Discord Phoenix was not found in standard locations.';
-                    elements.pathTooltip.textContent = 'Please select your Phoenix installation folder manually';
-                    elements.pathTooltip.style.color = 'var(--warning)';
                     log('Phoenix not found in default locations', 'warning');
                 }
             } catch (err) {
@@ -733,47 +716,8 @@
                 elements.phoenixInfo.textContent = err.message || String(err);
                 log(`Error: ${err}`, 'danger');
             }
-        }
-
-        // Browse for Phoenix folder (native Windows picker via Rust command)
-        async function browseFolder() {
-            dlog('browseFolder: called');
-            try {
-                const invoke = getInvoke();
-                if (!invoke) {
-                    throw new Error('Tauri API not loaded');
-                }
-                dlog('browseFolder: invoking browse_folder...');
-                const result = await invoke('browse_folder');
-                dlog('browseFolder: result = ' + JSON.stringify(result));
-                if (result) {
-                    elements.phoenixPath.value = result;
-                    // Only set detectedPath if not already set (keep auto-detected as restore target)
-                    if (!elements.phoenixPath.dataset.detectedPath) {
-                        elements.phoenixPath.dataset.detectedPath = result;
-                    }
-                    elements.pathTooltip.textContent = 'Selected folder';
-                    elements.pathTooltip.style.color = 'var(--text-dim)';
-                    log(`Selected: ${result}`);
-                    elements.installBtn.disabled = false;
-                    elements.uninstallBtn.disabled = false;
-                    elements.repairBtn.disabled = false;
-                    elements.launchBtn.disabled = false;
-                }
-            } catch (err) {
-                dlog('browseFolder: ERROR: ' + err);
-                log(`Browse failed: ${err}`, 'danger');
             }
-        }
-
-        // Install Arctic patches
-        async function installSunbird() {
-            dlog('installSunbird: called');
-            const path = elements.phoenixPath.value.trim();
-            if (!path) {
-                log('Please select a Phoenix path first', 'danger');
-                return;
-            }
+            dlog('installEquicord: called');
 
             isInstalling = true;
             elements.installBtn.disabled = true;
@@ -787,11 +731,11 @@
                     throw new Error('Tauri API not loaded');
                 }
                 log('Starting Arctic Patcher installation...', 'warning');
-                log('Note: Windows Defender may flag the Sunbird installer. If blocked, click "More info" → "Run anyway".', 'warning');
-                log('Downloading Sunbird installer v0.8.2...', 'info');
-                dlog('installSunbird: invoking install_sunbird with path=' + path);
-                const result = await invoke('install_sunbird', { phoenixPath: path });
-                dlog('installSunbird: result = ' + JSON.stringify(result));
+                log('Note: Equicord injection requires Discord Phoenix to be closed.', 'warning');
+                log('Installing Equicord...', 'info');
+                dlog('installEquicord: invoking install_equicord (auto-detect path)');
+                const result = await invoke('install_equicord', { phoenixPath: null });
+                dlog('installEquicord: result = ' + JSON.stringify(result));
                 elements.progressBar.style.width = '100%';
 
                 if (result.success) {
@@ -800,7 +744,7 @@
                     elements.installBtn.style.background = 'var(--success)';
                     elements.installBtn.disabled = true;
                     elements.installBtn.title = 'Already patched';
-                    
+
                     // Update plugin status badge
                     const pluginBadge = document.getElementById('plugin-badge');
                     const pluginInfo = document.getElementById('plugin-info');
@@ -811,7 +755,7 @@
                     if (pluginInfo) {
                         pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
                     }
-                    
+
                     // Enable Launch Phoenix
                     elements.launchBtn.disabled = false;
                     elements.launchBtn.style.opacity = '1';
@@ -823,7 +767,7 @@
                     elements.installBtn.style.background = '';
                 }
             } catch (err) {
-                dlog('installSunbird: ERROR: ' + err);
+                dlog('installEquicord: ERROR: ' + err);
                 log(`Installation failed: ${err}`, 'danger');
                 elements.installBtn.disabled = false;
                 elements.installBtn.textContent = 'Patch';
@@ -837,14 +781,9 @@
             }
         }
 
-        // Uninstall Arctic plugins
-        async function uninstallSunbird() {
-            dlog('uninstallSunbird: called');
-            const path = elements.phoenixPath.value.trim();
-            if (!path) {
-                log('Please select a Phoenix path first', 'danger');
-                return;
-            }
+        // Uninstall Arctic patches
+        async function uninstallEquicord() {
+            dlog('uninstallEquicord: called');
 
             isInstalling = true;
             elements.uninstallBtn.disabled = true;
@@ -858,10 +797,10 @@
                     throw new Error('Tauri API not loaded');
                 }
                 log('Starting Arctic Patcher uninstall...', 'warning');
-                log('Note: Windows Defender may flag the Sunbird installer. If blocked, click "More info" → "Run anyway".', 'warning');
-                dlog('uninstallSunbird: invoking uninstall_sunbird with path=' + path);
-                const result = await invoke('uninstall_sunbird', { phoenixPath: path });
-                dlog('uninstallSunbird: result = ' + JSON.stringify(result));
+                log('Note: Equicord removal requires Discord Phoenix to be closed.', 'warning');
+                dlog('uninstallEquicord: invoking uninstall_equicord (auto-detect path)');
+                const result = await invoke('uninstall_equicord', { phoenixPath: null });
+                dlog('uninstallEquicord: result = ' + JSON.stringify(result));
                 elements.progressBar.style.width = '100%';
 
                 if (result.success) {
@@ -870,7 +809,7 @@
                     elements.uninstallBtn.style.background = 'var(--success)';
                     elements.uninstallBtn.disabled = true;
                     elements.uninstallBtn.title = 'Already uninstalled';
-                    
+
                     // Update plugin status badge
                     const pluginBadge = document.getElementById('plugin-badge');
                     const pluginInfo = document.getElementById('plugin-info');
@@ -881,18 +820,18 @@
                     if (pluginInfo) {
                         pluginInfo.textContent = 'Arctic Patcher not applied. Click "Patch" to install.';
                     }
-                    
+
                     // Re-enable Patch button
                     elements.installBtn.disabled = false;
                     elements.installBtn.textContent = 'Patch';
                     elements.installBtn.style.background = '';
                     elements.installBtn.title = '';
-                    
+
                     // Disable Launch Phoenix until patched again
                     elements.launchBtn.disabled = true;
                     elements.launchBtn.style.opacity = '0.5';
                     elements.launchBtn.title = 'Patch first to enable launch';
-                    
+
                     // Refresh Phoenix status to update UI
                     setTimeout(() => checkPhoenix(), 500);
                 } else {
@@ -902,7 +841,7 @@
                     elements.uninstallBtn.style.background = '';
                 }
             } catch (err) {
-                dlog('uninstallSunbird: ERROR: ' + err);
+                dlog('uninstallEquicord: ERROR: ' + err);
                 log(`Uninstall failed: ${err}`, 'danger');
                 elements.uninstallBtn.disabled = false;
                 elements.uninstallBtn.textContent = 'Uninstall';
@@ -916,14 +855,9 @@
             }
         }
 
-        // Repair Arctic plugins (reinstall to fix/verify files)
-        async function repairSunbird() {
-            dlog('repairSunbird: called');
-            const path = elements.phoenixPath.value.trim();
-            if (!path) {
-                log('Please select a Phoenix path first', 'danger');
-                return;
-            }
+        // Repair Arctic patches (reinstall)
+        async function repairEquicord() {
+            dlog('repairEquicord: called');
 
             isInstalling = true;
             elements.repairBtn.disabled = true;
@@ -937,10 +871,10 @@
                     throw new Error('Tauri API not loaded');
                 }
                 log('Starting Arctic Patcher repair (reinstall)...', 'warning');
-                log('Note: Windows Defender may flag the Sunbird installer. If blocked, click "More info" → "Run anyway".', 'warning');
-                dlog('repairSunbird: invoking repair_sunbird with path=' + path);
-                const result = await invoke('repair_sunbird', { phoenixPath: path });
-                dlog('repairSunbird: result = ' + JSON.stringify(result));
+                log('Note: Equicord removal/installation requires Discord Phoenix to be closed.', 'warning');
+                dlog('repairEquicord: invoking repair_equicord (auto-detect path)');
+                const result = await invoke('repair_equicord', { phoenixPath: null });
+                dlog('repairEquicord: result = ' + JSON.stringify(result));
                 elements.progressBar.style.width = '100%';
 
                 if (result.success) {
@@ -949,7 +883,7 @@
                     elements.repairBtn.style.background = 'var(--success)';
                     elements.repairBtn.disabled = true;
                     elements.repairBtn.title = 'Already repaired';
-                    
+
                     // Update plugin status badge
                     const pluginBadge = document.getElementById('plugin-badge');
                     const pluginInfo = document.getElementById('plugin-info');
@@ -960,13 +894,13 @@
                     if (pluginInfo) {
                         pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
                     }
-                    
+
                     // Ensure Patch button is disabled
                     elements.installBtn.disabled = true;
                     elements.installBtn.textContent = 'Patched';
                     elements.installBtn.style.background = 'var(--success)';
                     elements.installBtn.title = 'Already patched';
-                    
+
                     // Enable Launch Phoenix after repair
                     elements.launchBtn.disabled = false;
                     elements.launchBtn.style.opacity = '1';
@@ -978,7 +912,7 @@
                     elements.repairBtn.style.background = '';
                 }
             } catch (err) {
-                dlog('repairSunbird: ERROR: ' + err);
+                dlog('repairEquicord: ERROR: ' + err);
                 log(`Repair failed: ${err}`, 'danger');
                 elements.repairBtn.disabled = false;
                 elements.repairBtn.textContent = 'Repair';
@@ -992,14 +926,9 @@
             }
         }
 
-        // Launch Phoenix Discord
+        // Launch Discord Phoenix
         async function launchPhoenix() {
             dlog('launchPhoenix: called');
-            const path = elements.phoenixPath.value.trim();
-            if (!path) {
-                log('Please select a Phoenix path first', 'danger');
-                return;
-            }
 
             try {
                 const invoke = getInvoke();
@@ -1007,8 +936,8 @@
                     throw new Error('Tauri API not loaded');
                 }
                 log('Launching Discord Phoenix...', 'warning');
-                dlog('launchPhoenix: invoking launch_phoenix with path=' + path);
-                const result = await invoke('launch_phoenix', { phoenixPath: path });
+                dlog('launchPhoenix: invoking launch_phoenix (auto-detect path)');
+                const result = await invoke('launch_phoenix', { phoenixPath: null });
                 dlog('launchPhoenix: result = ' + JSON.stringify(result));
 
                 if (result.success) {
@@ -1033,21 +962,11 @@
         // Setup event listeners
         function setupListeners() {
             dlog('setupListeners: attaching event listeners...');
-            
-            if (elements.browseBtn) {
-                elements.browseBtn.addEventListener('click', () => {
-                    dlog('browseBtn: CLICK');
-                    browseFolder();
-                });
-                dlog('  browseBtn: listener attached');
-            } else {
-                dlog('  browseBtn: NOT FOUND');
-            }
 
             if (elements.installBtn) {
                 elements.installBtn.addEventListener('click', () => {
                     dlog('installBtn: CLICK');
-                    installSunbird();
+                    installEquicord();
                 });
                 dlog('  installBtn: listener attached');
             } else {
@@ -1057,7 +976,7 @@
             if (elements.uninstallBtn) {
                 elements.uninstallBtn.addEventListener('click', () => {
                     dlog('uninstallBtn: CLICK');
-                    uninstallSunbird();
+                    uninstallEquicord();
                 });
                 dlog('  uninstallBtn: listener attached');
             } else {
@@ -1067,7 +986,7 @@
             if (elements.repairBtn) {
                 elements.repairBtn.addEventListener('click', () => {
                     dlog('repairBtn: CLICK');
-                    repairSunbird();
+                    repairEquicord();
                 });
                 dlog('  repairBtn: listener attached');
             } else {
@@ -1082,37 +1001,6 @@
                 dlog('  launchBtn: listener attached');
             } else {
                 dlog('  launchBtn: NOT FOUND');
-            }
-
-            if (elements.clearBtn) {
-                elements.clearBtn.addEventListener('click', () => {
-                    dlog('clearBtn: CLICK');
-                    const currentPath = elements.phoenixPath.value.trim();
-                    if (!currentPath) {
-                        // Restore auto-detected path if available
-                        const autoDetectedPath = elements.phoenixPath.dataset.autoDetectedPath;
-                        if (autoDetectedPath) {
-                            elements.phoenixPath.value = autoDetectedPath;
-                            elements.pathTooltip.textContent = 'Restored auto-detected path';
-                            elements.pathTooltip.style.color = 'var(--success)';
-                            elements.installBtn.disabled = false;
-                            elements.uninstallBtn.disabled = false;
-                            elements.repairBtn.disabled = false;
-                            log('Restored auto-detected Phoenix path');
-                        }
-                    } else {
-                        elements.phoenixPath.value = '';
-                        elements.installBtn.disabled = true;
-                        elements.uninstallBtn.disabled = true;
-                        elements.repairBtn.disabled = true;
-                        elements.pathTooltip.textContent = 'Path cleared';
-                        elements.pathTooltip.style.color = 'var(--text-dim)';
-                        log('Path cleared');
-                    }
-                });
-                dlog('  clearBtn: listener attached');
-            } else {
-                dlog('  clearBtn: NOT FOUND');
             }
 
             if (elements.clearLogsBtn) {
@@ -1147,7 +1035,12 @@
             if (elements.minimizeBtn) {
                 elements.minimizeBtn.addEventListener('click', () => {
                     dlog('minimizeBtn: CLICK');
-                    window.minimize();
+                    // Fix: use Tauri's window API properly (window.minimize was overridden wrongly)
+                    const winApi = getWindow();
+                    if (winApi && winApi.getCurrentWindow) {
+                        const currentWindow = winApi.getCurrentWindow();
+                        currentWindow.minimize().catch(e => dlog('minimize error: ' + e));
+                    }
                 });
                 dlog('  minimizeBtn: listener attached');
             } else {
@@ -1157,7 +1050,11 @@
             if (elements.closeBtn) {
                 elements.closeBtn.addEventListener('click', () => {
                     dlog('closeBtn: CLICK');
-                    window.closeWindow();
+                    const winApi = getWindow();
+                    if (winApi && winApi.getCurrentWindow) {
+                        const currentWindow = winApi.getCurrentWindow();
+                        currentWindow.close().catch(e => dlog('close error: ' + e));
+                    }
                 });
                 dlog('  closeBtn: listener attached');
             } else {
