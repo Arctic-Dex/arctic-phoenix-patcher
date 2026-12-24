@@ -1,0 +1,1 @@
+{"identifier":"default","description":"Default capability set","windows":["*"],"permissions":["core:window:allow-minimize","core:window:allow-close"]}
