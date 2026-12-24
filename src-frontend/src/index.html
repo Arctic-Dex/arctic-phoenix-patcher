@@ -579,16 +579,9 @@
             const entry = `[${new Date().toLocaleTimeString('en-US', { hour12: false })}] ${msg}`;
             debugLog.push(entry);
             console.log(entry);
-            
+            // Logs stay hidden by default — toggle with Ctrl+Shift+D
             if (!elements.logArea) {
                 return;
-            }
-            // Show log area and toolbar when there's a message
-            if (elements.logArea.classList.contains('hidden')) {
-                elements.logArea.classList.remove('hidden');
-            }
-            if (elements.logToolbar && elements.logToolbar.classList.contains('hidden')) {
-                elements.logToolbar.classList.remove('hidden');
             }
             const div = document.createElement('div');
             div.className = 'log-entry fade-in';
