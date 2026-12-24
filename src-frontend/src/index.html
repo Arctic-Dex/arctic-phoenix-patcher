@@ -1138,40 +1138,24 @@
             }
         });
 
-        // Initialize after DOM ready
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => {
-                dlog('DOMContentLoaded fired');
-                initElements();
-                setupListeners();
-                waitForTauri().then((ready) => {
-                    if (ready) {
-                        log('Tauri API loaded', 'success');
-                        checkStatus();
-                    } else {
-                        log('Tauri API failed to load — running in limited mode', 'danger');
-                        elements.phoenixBadge.textContent = 'Tauri API Failed';
-                        elements.phoenixBadge.className = 'badge danger';
-                        elements.phoenixInfo.textContent = 'Could not load Tauri API. Try running as administrator.';
-                    }
-                });
-            });
-        } else {
-            dlog('DOM already ready');
-            initElements();
-            setupListeners();
-            waitForTauri().then((ready) => {
-                if (ready) {
-                    log('Tauri API loaded', 'success');
-                    checkStatus();
-                } else {
-                    log('Tauri API failed to load — running in limited mode', 'danger');
-                    elements.phoenixBadge.textContent = 'Tauri API Failed';
-                    elements.phoenixBadge.className = 'badge danger';
-                    elements.phoenixInfo.textContent = 'Could not load Tauri API. Try running as administrator.';
-                }
-            });
-        }
+        // Initialize after DOM ready (script runs at end of body, so DOM is ready)
+        dlog('DOM ready');
+        initElements();
+        setupListeners();
+        waitForTauri().then((ready) => {
+            if (ready) {
+                log('Tauri API loaded', 'success');
+                // Don't auto-check on startup — would launch Discord via equicord-inject
+                elements.phoenixBadge.textContent = 'Not Checked';
+                elements.phoenixBadge.className = 'badge danger';
+                elements.phoenixInfo.textContent = 'Ready — click Patch to install Equicord.';
+            } else {
+                log('Tauri API failed to load — running in limited mode', 'danger');
+                elements.phoenixBadge.textContent = 'Tauri API Failed';
+                elements.phoenixBadge.className = 'badge danger';
+                elements.phoenixInfo.textContent = 'Could not load Tauri API. Try running as administrator.';
+            }
+        });
 
         dlog('=== SCRIPT END (initialization queued) ===');
 
