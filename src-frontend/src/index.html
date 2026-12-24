@@ -673,6 +673,8 @@
                         if (pluginInfo) {
                             pluginInfo.textContent = 'Arctic Patcher applied. Restart Discord Phoenix to apply.';
                         }
+                        // Sunbird already gone — hide switch button
+                        elements.switchBtn.style.display = 'none';
                     } else {
                         elements.installBtn.textContent = 'Patch';
                         elements.installBtn.disabled = false;
@@ -688,6 +690,9 @@
                         if (pluginInfo) {
                             pluginInfo.textContent = 'Click "Patch" to install Equicord into Discord Phoenix.';
                         }
+                        // Show switch button when Phoenix found but not patched
+                        elements.switchBtn.style.display = 'inline-block';
+                        elements.switchBtn.disabled = false;
                     }
 
                     elements.uninstallBtn.disabled = !result.equicord_installed;
@@ -704,15 +709,12 @@
                         elements.launchBtn.title = 'Patch first to enable launch';
                     }
 
-                    // Enable Switch from Sunbird when Phoenix found
-                    elements.switchBtn.disabled = false;
-
                     log('Phoenix detected! ' + (result.equicord_installed ? '(Equicord already installed)' : '(Equicord not installed)'), 'success');
                 } else {
                     elements.phoenixBadge.textContent = 'Not Found';
                     elements.phoenixBadge.className = 'badge danger';
                     elements.phoenixInfo.textContent = result.message;
-                    elements.switchBtn.disabled = true;
+                    elements.switchBtn.style.display = 'none';
                     log(result.message, 'warning');
                 }
             } catch (err) {
