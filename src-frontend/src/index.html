@@ -241,6 +241,7 @@
         .btn-primary {
             width: 100%;
             background: var(--accent);
+// Install Arctic patches
             border: none;
             border-radius: var(--radius);
             color: white;
@@ -417,7 +418,7 @@
                         <span class="badge danger" id="phoenix-badge">Not Found</span>
                     </div>
                     <div class="card-body" id="phoenix-info">
-                        Detecting Discord Phoenix installation...
+                        Checking status...
                     </div>
                 </div>
             </div>
@@ -453,8 +454,8 @@
                     <button class="btn-primary" id="launch-btn" disabled>
                         Launch Phoenix
                     </button>
-                    <button class="btn-secondary" id="switch-btn" disabled style="margin-left: 8px;">
-                        Switch from Sunbird
+                    <button class="btn-primary" id="switch-btn" disabled style="margin-left: 8px;">
+                        Switch from Sunbird → Equicord
                     </button>
                 </div>
                 <div class="progress-container" id="progress-container" style="display:none;">
@@ -721,6 +722,8 @@
                 elements.phoenixInfo.textContent = err.message || String(err);
                 log(`Error: ${err}`, 'danger');
             }
+        }
+
         // Install Arctic patches
         async function installEquicord() {
             dlog('installEquicord: called');

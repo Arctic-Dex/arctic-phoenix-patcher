@@ -6,11 +6,16 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+// Embed Equicord binaries directly into the EXE so it's self-contained
 const EQ_INJECT_NAME: &str = "equicord-inject.exe";
 const EQ_DLL_NAME: &str = "equicord.dll";
 const EQ_BRANDING_ANSWER: &[u8] = b"y\n";
 
-// Copy Equicord binaries to temp dir at runtime so the EXE is self-contained
+// Read embedded binaries at build time
+const EQ_INJECT_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/equicord-inject.exe"));
+const EQ_DLL_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/equicord.dll"));
+
+// Extract Equicord binaries to temp dir at runtime
 fn get_eq_dir() -> Result<PathBuf, String> {
     let temp_dir = env::temp_dir().join("arctic-phoenix-patcher");
     fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed to create temp dir: {}", e))?;
@@ -18,34 +23,11 @@ fn get_eq_dir() -> Result<PathBuf, String> {
     let inject_path = temp_dir.join(EQ_INJECT_NAME);
     let dll_path = temp_dir.join(EQ_DLL_NAME);
 
-    // Try multiple source locations for the embedded binaries
-    let exe_dir = env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let manifest_dir = env::var("CARGO_MANIFEST_DIR").ok().map(PathBuf::from);
+    // Always extract fresh from embedded bytes (works on any machine)
+    fs::write(&inject_path, EQ_INJECT_BYTES).map_err(|e| format!("Failed to write inject: {}", e))?;
+    fs::write(&dll_path, EQ_DLL_BYTES).map_err(|e| format!("Failed to write dll: {}", e))?;
 
-    let mut sources: Vec<PathBuf> = Vec::new();
-    if let Some(d) = exe_dir {
-        sources.push(d);
-    }
-    if let Some(m) = manifest_dir {
-        sources.push(m.join("bin"));
-        sources.push(m);
-    }
-
-    for src_dir in sources {
-        let src_inject = src_dir.join(EQ_INJECT_NAME);
-        let src_dll = src_dir.join(EQ_DLL_NAME);
-        if src_inject.is_file() && src_dll.is_file() {
-            if !inject_path.is_file() {
-                fs::copy(&src_inject, &inject_path).map_err(|e| format!("Failed to copy inject: {}", e))?;
-            }
-            if !dll_path.is_file() {
-                fs::copy(&src_dll, &dll_path).map_err(|e| format!("Failed to copy dll: {}", e))?;
-            }
-            return Ok(temp_dir);
-        }
-    }
-
-    Err("Equicord binaries not found next to patcher".to_string())
+    Ok(temp_dir)
 }
 
 #[derive(serde::Serialize)]
@@ -67,7 +49,7 @@ fn check_status() -> Result<StatusInfo, String> {
         });
     }
 
-    // Run equicord-inject.exe --status (or just run without args to see if it detects)
+    // Run equicord-inject without args to probe Phoenix status
     let output = Command::new(&inject_exe).output()
         .map_err(|e| format!("Failed to run equicord-inject: {}", e))?;
     
@@ -75,7 +57,6 @@ fn check_status() -> Result<StatusInfo, String> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let combined = format!("{} {}", stdout, stderr);
     
-    // Parse output to determine status
     let phoenix_found = combined.contains("Discord Phoenix") || combined.contains("phoenix");
     let equicord_installed = combined.contains("version.dll is installed") || combined.contains("already installed");
     
@@ -158,7 +139,7 @@ fn uninstall_equicord() -> Result<ActionResult, String> {
         Ok(ActionResult { success: true, message: "Equicord removed! Restart Discord Phoenix.".to_string() })
     } else if combined.contains("could not open") && combined.contains("Discord.exe") {
         Ok(ActionResult { success: false, message: "Close Discord Phoenix first, then try again.".to_string() })
-    } else if combined.contains("not installed") || combined.contains("no version.dll") {
+    } else if combined.contains("not installed") || combined.contains("no version.dll") || combined.contains("not found") {
         Ok(ActionResult { success: true, message: "Equicord not installed.".to_string() })
     } else {
         Ok(ActionResult { success: false, message: format!("Uninstall failed: {}", combined.trim()) })
